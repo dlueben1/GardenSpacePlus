@@ -1,0 +1,33 @@
+param([Parameter(Mandatory=$true)][string]$Game)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+$gameDir=(Resolve-Path -LiteralPath $Game).Path
+if (Get-Process retip -ErrorAction SilentlyContinue) { throw 'Close ReTiP before deployment.' }
+if ((Get-FileHash -LiteralPath "$gameDir\retip.exe").Hash -ne '7F9BA911BA83B592F7AAAC6CA173C595543162B9DC97C6686374E94472E5741D' -or
+    (Get-FileHash -LiteralPath "$gameDir\rexruntimerd.dll").Hash -ne 'BB60CC6B9BF8D74EE8FCACA2317C9FBA6173CE60DA9DF5CE06BB64DD58FEED0A') { throw 'Unexpected host or runtime.' }
+$mods=Join-Path $gameDir 'mods'
+if (!(Test-Path -LiteralPath $mods)) { New-Item -ItemType Directory -Path $mods | Out-Null }
+if ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Refusing redirected mods folder'}
+if (Test-Path -LiteralPath "$mods\UnlimitedGardenSpace") {
+    if (!(Test-Path -LiteralPath "$mods\mods.json") -or
+        'UnlimitedGardenSpace' -notin (Get-Content -Raw -LiteralPath "$mods\mods.json" | ConvertFrom-Json).disabled) { throw 'Disable the original UnlimitedGardenSpace mod first.' }
+}
+$name='UnlimitedGardenSpacePlus'
+$target=Join-Path $mods $name
+$files='mod.toml','manifest.json','plugins\UnlimitedGardenSpacePlus.dll','scripts\counters.lua'
+foreach ($path in $target,"$target\plugins","$target\scripts") {
+    if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Refusing redirected target'}
+}
+if (Test-Path -LiteralPath $target) {
+    if ((Get-Content -LiteralPath "$target\manifest.json" -Raw | ConvertFrom-Json).name -cne $name) { throw 'Foreign destination' }
+} else { New-Item -ItemType Directory -Path "$target\plugins" | Out-Null }
+New-Item -ItemType Directory -Path "$target\scripts" -Force | Out-Null
+foreach ($file in $files) {
+    $dest=Join-Path $target $file
+    if (Test-Path -LiteralPath $dest) {
+        $item=Get-Item -LiteralPath $dest
+        if ($item.PSIsContainer -or $item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Refusing linked or unexpected file'}
+    }
+    Copy-Item -LiteralPath "$root\dist\$name\$file" -Destination $dest
+}
+Write-Output "Deployed to $target"
