@@ -8,13 +8,16 @@ if ((Get-FileHash -LiteralPath "$gameDir\retip.exe").Hash -ne '7F9BA911BA83B592F
 $mods=Join-Path $gameDir 'mods'
 if (!(Test-Path -LiteralPath $mods)) { New-Item -ItemType Directory -Path $mods | Out-Null }
 if ((Get-Item -LiteralPath $mods).Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Refusing redirected mods folder'}
-if (Test-Path -LiteralPath "$mods\UnlimitedGardenSpace") {
-    if (!(Test-Path -LiteralPath "$mods\mods.json") -or
-        'UnlimitedGardenSpace' -notin (Get-Content -Raw -LiteralPath "$mods\mods.json" | ConvertFrom-Json).disabled) { throw 'Disable the original UnlimitedGardenSpace mod first.' }
+foreach ($previous in 'UnlimitedGardenSpace','UnlimitedGardenSpacePlus') {
+    if ((Test-Path -LiteralPath "$mods\$previous") -and
+        (!(Test-Path -LiteralPath "$mods\mods.json") -or
+        $previous -notin (Get-Content -Raw -LiteralPath "$mods\mods.json" | ConvertFrom-Json).disabled)) {
+        throw "Disable $previous first."
+    }
 }
-$name='UnlimitedGardenSpacePlus'
+$name='GardenSpacePlus'
 $target=Join-Path $mods $name
-$files='mod.toml','manifest.json','plugins\UnlimitedGardenSpacePlus.dll','scripts\counters.lua'
+$files='README.md','mod.toml','manifest.json','plugins\GardenSpacePlus.dll','scripts\counters.lua'
 foreach ($path in $target,"$target\plugins","$target\scripts") {
     if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Refusing redirected target'}
 }

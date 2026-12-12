@@ -61,14 +61,22 @@ inline void save(const RexFabricApi* api,uint32_t source,uint32_t length) {
         n+=amount;
     }
     in.close();
-    auto dir=base/L"UnlimitedGardenSpacePlus";
+    auto dir=base/L"GardenSpacePlus";
     fs::create_directory(dir);
     plain(dir);
     for(bool rolling:{false,true}) {
         auto dest=dir/(rolling?L"last-loaded":L"original");
         fs::create_directory(dest);
         plain(dest);
-        for(const auto& slot:{name,std::string("pinpro")}) {
+        // Keep the shared profile from the same import as each garden.
+        // Leave older flat backups untouched for manual recovery.
+        dest/=L"by-slot";
+        fs::create_directory(dest);
+        plain(dest);
+        dest/=name;
+        fs::create_directory(dest);
+        plain(dest);
+        for(const auto& slot:{std::string("pinpro"),name}) {
             const auto path=dest/slot;
             fs::create_directory(path);
             plain(path);

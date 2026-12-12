@@ -10,6 +10,7 @@
 #include <string>
 #include "pack.hpp"
 #include "backup.hpp"
+#include "startup.hpp"
 
 namespace {
 using u32 = uint32_t;
@@ -19,10 +20,10 @@ RexFabricMod* mod;
 std::atomic_bool active{};
 bool lab{}, expand{}, backupReady{true};
 void log(const char* format, ...) noexcept {
-    char line[1024] = "UGSP ";
+    char line[1024] = "GSP ";
     va_list args;
     va_start(args, format);
-    vsnprintf(line+5, sizeof(line)-5, format, args);
+    vsnprintf(line+4, sizeof(line)-4, format, args);
     va_end(args);
     api->log(mod, REXFABRIC_LOG_INFO, line);
 }
@@ -50,14 +51,15 @@ std::wstring environment(const wchar_t* key) {
     auto len = GetEnvironmentVariableW(key,buf,4096);
     return len && len<4096 ? std::wstring(buf,len) : std::wstring();
 }
+fs::path game;
 bool verify() {
     wchar_t filename[4096];
     auto n = GetModuleFileNameW(nullptr,filename,4096);
     if (!n || n>=4096) return false;
-    fs::path game = fs::path(filename).parent_path();
-    lab = game==environment(L"UGSP_LAB") && game/L"profile"==environment(L"REX_USER_DATA_ROOT")
-        && fs::is_regular_file(game/L".ugs-lab");
-    expand = !lab || environment(L"UGSP_EXPAND")==L"1";
+    game = fs::path(filename).parent_path();
+    lab = game==environment(L"GSP_LAB") && game/L"profile"==environment(L"REX_USER_DATA_ROOT")
+        && fs::is_regular_file(game/L".gsp-lab");
+    expand = !lab || environment(L"GSP_EXPAND")==L"1";
     return matches(filename,"7f9ba911ba83b592f7aaac6ca173c595543162b9dc97c6686374e94472e5741d")
         && matches(game/L"rexruntimerd.dll","bb60cc6b9bf8d74ee8fcaca2317c9fba6173ce60da9df5ce06bb64dd58feed0a")
         && matches(game/L"assets"/L"default.xex","e93e59cb22cc65b6acd0487130cadc91e8158b15c97747915b9167b9322a332a");
@@ -101,6 +103,7 @@ constexpr u32 construct=0x824DBE80, tick=0x824DBFB8, add=0x824DCCA8, removeTag=0
 std::atomic_uint adds{}, removes{}, ticks{}, allocFailures{};
 thread_local bool saving{};
 thread_local u32 writer{};
+constexpr u32 insertRef=0x82209178;
 constexpr u32 objectX=0x822819C8, writeFile=0x821C5D40;
 #include "stream.inl"
 // Compare the reader's actual rebasing with the input image on lab runs.
@@ -130,6 +133,7 @@ void observe(RexFabricCall* call,void*) {
     u32 slot=0, before=0;
     std::vector<garden::byte> incoming;
     u32 header=0;
+    bool tableAllocation=false;
     switch(addr) {
     case saveBegin:
         saving=expand && a==1; writer=0;
@@ -150,7 +154,9 @@ void observe(RexFabricCall* call,void*) {
             log("retained reader source=%08X",h);
         }
         if(h && !read(0x82c54c88) && read(h+4)==1234 && read(h+28)<=read(0x82c54c84)) {
-            refBytes=std::max(0x70000u,(read(h+28)/16+1)*8);
+            refBytes=0x70000;
+            refHigh=0;
+            if(expand && retained) validateLoad(h,read(0x82c54c84)-0x30);
             if(lab && read(h+0x3c)==0xf0 && read(h+0x1c)<=read(h+0x2c) &&
                 0x118ull+read(h+0x2c)+read(h+0x18)<=read(0x82c54c84)) {
                 auto p=static_cast<garden::byte*>(api->guest_pointer(h));
@@ -164,7 +170,7 @@ void observe(RexFabricCall* call,void*) {
     }
     case cleared:
         if(refBytes && a==0x70000) {
-            api->set_gpr(call,3,refBytes);
+            tableAllocation=true;
             log("ref_allocation bytes=%u",refBytes);
             refBytes=0;
         }
@@ -172,10 +178,11 @@ void observe(RexFabricCall* call,void*) {
     case retrieve: stream("final",a); break;
     case loadData:
         log("load_request bytes=%u empty=%u",b,c);
-        if(expand && !read(0x82c54bfc)) {
+        if(expand && !read(0x82c54c04)) {
             backupReady=c!=0;
             if(!c) {
                 try {
+                    validateLoad(a,b);
                     snapshots::save(api,a,b);
                     backupReady=true;
                     log("backup original and last-loaded verified");
@@ -185,7 +192,7 @@ void observe(RexFabricCall* call,void*) {
             }
         }
         break;
-    case loadEnd: log("restore nextRef=%u",read(0x83A54E54)); break;
+    case loadEnd: log("restore nextRef=%u highest=%u tableBytes=%u",read(0x83A54E54),refHigh,tableBytes); break;
     case saveUnit: slot=read(a+0x38); if(slot) before=read(slot); break;
     case alert: if(b==0x100 || b==0x17 || b==0x101) log("event id=%X",b); break;
     }
@@ -217,7 +224,15 @@ void observe(RexFabricCall* call,void*) {
                 t,read(0x83A61470),count(0),count(6),count(12),adds.load(),removes.load(),allocFailures.load());
         break;
     }
+    case insertRef:
+        if(expand && a==0x83a54e0c) checkMapping(call,result);
+        break;
     case alloc: case cleared:
+        if(tableAllocation && expand) {
+            if(!result) readerStop("initial reference allocation failed");
+            table=result;
+            tableBytes=a;
+        }
         if (!result && a && ++allocFailures<=16) log("allocation_failed at=%08X bytes=%u",addr,a);
         break;
     case add: ++adds; break;
@@ -253,7 +268,7 @@ void observe(RexFabricCall* call,void*) {
         log("load_begin reader=%08X",result);
         if(header && result) audit(header,incoming);
         break;
-    case loadEnd: budget("restored"); break;
+    case loadEnd: table=0; budget("restored"); break;
     case mate:
         if (b) log("pair eligible=%u blocked=%u animals=%u eggs=%u",result,c?read(c):0,count(0),count(12));
         break;
@@ -267,7 +282,7 @@ void observe(RexFabricCall* call,void*) {
     }
 }
 constexpr u32 hooks[]={construct,tick,add,removeTag,canSave,saveBegin,writerCreate,retrieve,saveEnd,
-    loadData,loadBegin,loadEnd,saveUnit,mate,delivery,egg,hatch,alloc,cleared,alert,objectX,writeFile};
+    loadData,loadBegin,loadEnd,saveUnit,mate,delivery,egg,hatch,alloc,cleared,alert,objectX,writeFile,insertRef};
 RexFabricHookId ids[std::size(hooks)]{};
 void disarm() {
     active=false;
@@ -275,19 +290,44 @@ void disarm() {
 }
 }
 extern "C" REXFABRIC_MOD_EXPORT int RexFabricModInit(const RexFabricApi* host,RexFabricMod* self) {
-    if (!host || host->version<1 || host->size<sizeof(RexFabricApi)) return 0;
+    constexpr auto incompatible=L"Garden Space+ — Unsupported ReTiP build";
+    constexpr auto restart=L"Garden Space+ cannot verify this version of ReTiP or RexFabric. "
+        L"ReTiP will close before garden selection. Use the supported build listed in README.md. "
+        L"Do not open expanded gardens without Garden Space+.";
+    if(!host || host->version!=1 || host->size<sizeof(RexFabricApi)) startup::stop(incompatible,restart);
     api=host; mod=self;
     log("init api=%u size=%u",api->version,api->size);
     try {
-        if (!verify()) { log("inactive verification failed"); return 0; }
-        for (size_t i=0;i<std::size(hooks);++i) {
-            if (!api->is_hookable(hooks[i]) || !(ids[i]=api->hook(mod,hooks[i],observe,nullptr))) {
-                disarm();log("inactive hook failed=%08X",hooks[i]);return 0;
+        if(!verify() || (lab && environment(L"GSP_FAILURE")==L"version")) {
+            log("startup_blocked unsupported build");
+            startup::stop(incompatible,restart,lab);
+        }
+        if(startup::enabled(game/L"mods",L"UnlimitedGardenSpace") ||
+           startup::enabled(game/L"mods",L"UnlimitedGardenSpacePlus")) {
+            log("startup_blocked conflict");
+            startup::stop(L"Garden Space+ — Conflicting Mod Detected",
+                L"Please disable the original Unlimited Garden Space mod and any earlier Unlimited Garden Space+ build.\n\n"
+                L"Open the ReTiP Mods menu, disable those mods, and restart the game. "
+                L"If necessary, move GardenSpacePlus out of mods temporarily to access the menu. "
+                L"Do not load a garden during that step.\n\nReTiP will now close to protect expanded gardens.",lab);
+        }
+        auto testHook=lab && environment(L"GSP_FAILURE")==L"hook";
+        for(size_t i=0;i<std::size(hooks);++i) {
+            if((testHook && i==3) || !api->is_hookable(hooks[i]) ||
+                !(ids[i]=api->hook(mod,hooks[i],observe,nullptr))) {
+                disarm();log("startup_blocked hook=%08X",hooks[i]);
+                startup::stop(L"Garden Space+ — Initialization Failed",
+                    L"An essential game hook could not be installed. ReTiP will close to protect your gardens. "
+                    L"Check the ReTiP log for the hook address, game version and conflicting mods.",lab);
             }
         }
         active=true;
         log("ready hooks=%zu lab=%d expand=%d",std::size(hooks),lab,expand);
         return 1;
-    } catch(...) { disarm(); log("inactive initialization exception"); return 0; }
+    } catch(...) {
+        disarm(); log("startup_blocked configuration or initialization error");
+        startup::stop(L"Garden Space+ — Initialization Failed",
+            L"ReTiP will close to protect your gardens. Check mods/mods.json, the game files and the ReTiP log.",lab);
+    }
 }
 extern "C" REXFABRIC_MOD_EXPORT void RexFabricModShutdown() { disarm(); }
