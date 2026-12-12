@@ -32,7 +32,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $tmp="$folder.$([guid]::NewGuid()).zip"
 $zip=[IO.Compression.ZipFile]::Open($tmp,[IO.Compression.ZipArchiveMode]::Create)
 try {
-    foreach ($file in 'README.md','manifest.json','mod.toml','plugins/GardenSpacePlus.dll','scripts/counters.lua') {
+    $files=@(
+        'README.md','manifest.json','mod.toml','plugins/GardenSpacePlus.dll','scripts/counters.lua'
+        'docs/technical.md','docs/recovery.md','docs/testing.md','docs/garden-statistics.png'
+    )
+    foreach ($file in $files) {
         $path=Join-Path $folder $file
         if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Linked artifact'}
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$path,"GardenSpacePlus/$file")

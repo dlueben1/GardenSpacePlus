@@ -16,6 +16,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE bcrypt Shell32 Ole32 WindowsApp Us
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${PROJECT_NAME}/plugins)
 install(FILES README.md mod/mod.toml mod/manifest.json DESTINATION ${PROJECT_NAME})
 
+install(FILES docs/technical.md docs/recovery.md docs/testing.md docs/garden-statistics.png
+        DESTINATION ${PROJECT_NAME}/docs)
 install(FILES mod/counters.lua DESTINATION ${PROJECT_NAME}/scripts)
 include(CTest)
 if(BUILD_TESTING)

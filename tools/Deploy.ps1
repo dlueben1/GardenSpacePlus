@@ -17,14 +17,17 @@ foreach ($previous in 'UnlimitedGardenSpace','UnlimitedGardenSpacePlus') {
 }
 $name='GardenSpacePlus'
 $target=Join-Path $mods $name
-$files='README.md','mod.toml','manifest.json','plugins\GardenSpacePlus.dll','scripts\counters.lua'
-foreach ($path in $target,"$target\plugins","$target\scripts") {
+$files=@(
+    'README.md','mod.toml','manifest.json','plugins\GardenSpacePlus.dll','scripts\counters.lua'
+    'docs\technical.md','docs\recovery.md','docs\testing.md','docs\garden-statistics.png'
+)
+foreach ($path in $target,"$target\plugins","$target\scripts","$target\docs") {
     if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Refusing redirected target'}
 }
 if (Test-Path -LiteralPath $target) {
     if ((Get-Content -LiteralPath "$target\manifest.json" -Raw | ConvertFrom-Json).name -cne $name) { throw 'Foreign destination' }
 } else { New-Item -ItemType Directory -Path "$target\plugins" | Out-Null }
-New-Item -ItemType Directory -Path "$target\scripts" -Force | Out-Null
+New-Item -ItemType Directory -Path "$target\scripts","$target\docs" -Force | Out-Null
 foreach ($file in $files) {
     $dest=Join-Path $target $file
     if (Test-Path -LiteralPath $dest) {
