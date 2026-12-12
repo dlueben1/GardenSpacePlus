@@ -1,4 +1,4 @@
-param([ValidatePattern('^[A-Za-z0-9_]+$')][string]$Name='baseline',[switch]$Drive,[switch]$Fresh,[switch]$WithAP,[switch]$APFirst,[switch]$BlockBackup,[switch]$Expand,[switch]$Show,[int]$Seconds=0,[ValidateRange(0,1444)][int]$Items=0,[ValidateRange(0,160)][int]$Animals=0,[switch]$Mixed,[switch]$Jff,[switch]$Court,[switch]$Travel,[switch]$SwitchGarden,[switch]$Farm,
+param([ValidatePattern('^[A-Za-z0-9_]+$')][string]$Name='baseline',[switch]$Drive,[switch]$Observe,[switch]$Menus,[switch]$Fresh,[switch]$WithAP,[switch]$APFirst,[switch]$BlockBackup,[switch]$Expand,[switch]$Show,[int]$Seconds=0,[ValidateRange(0,1444)][int]$Items=0,[ValidateRange(0,160)][int]$Animals=0,[switch]$Mixed,[switch]$Jff,[switch]$Court,[switch]$Travel,[switch]$SwitchGarden,[switch]$Farm,
     [string]$RestoreFrom,[switch]$InterruptWrite,
     [ValidateSet('GSP','Stock','Original')][string]$Producer='GSP',
     [ValidatePattern('^[A-Za-z0-9_]+$')][string]$ImportLab,
@@ -12,6 +12,13 @@ if ($APFirst) { $WithAP=$true; $Name+='_first' }
 if ($WithAP) { $Name+='_ap' }
 $runtime=Join-Path $root ".local\runs\$Name"
 $profile=Join-Path $runtime 'profile'
+if ($Menus) {
+    if (!$Drive -or $Court -or $Travel -or $Farm -or $InterruptWrite) {throw 'Menus requires its own -Drive run'}
+    $SwitchGarden=$true
+}
+if ($Observe -and ($Drive -or !$Show -or !$Expand -or $Seconds -or (Test-Path -LiteralPath $runtime))) {
+    throw 'Observation requires -Show -Expand, a new lab, no driver and no timeout'
+}
 if ($Producer -ne 'GSP' -and ($Expand -or $WithAP -or $Fresh -or $RestoreFrom -or $ImportLab -or $Check -ne 'None' -or (Test-Path -LiteralPath $runtime))) {
     throw 'Stock and original-mod production require a new archive-only lab'
 }
@@ -83,6 +90,13 @@ foreach ($key in @($envs.Keys)) {if ($key -match '^(AP_|REX_|GSP_)') {$envs.Remo
 $envs['REX_USER_DATA_ROOT']=$profile
 $envs['GSP_LAB']=$runtime
 $envs['GSP_FAILURE']=$Check.ToLowerInvariant()
+if ($Observe -or ($Drive -and ($Court -or $Menus))) {
+    $watch="$runtime\mods\GardenObserver"
+    New-Item -ItemType Directory -Path "$watch\scripts" -Force | Out-Null
+    Set-Content -LiteralPath "$watch\mod.toml" -Encoding ASCII -Value @('manifest_version = 1','name = "Garden Observer"','version = "0.2.0"')
+    Copy-Item -LiteralPath "$PSScriptRoot\observe.lua" -Destination "$watch\scripts\observe.lua"
+    $envs['GSP_OBSERVE']='1'
+}
 if ($Drive) {
     $header=Get-ChildItem -LiteralPath "$profile\B13EBABEBABEBABE\4D53085F\Headers\00000001" -Filter 'pinsav*.header' | Where-Object { ($_.BaseName -match '_jff$') -eq [bool]$Jff } | Select-Object -First 1
     if (!$header) { throw 'Drive needs a disposable existing garden' }
@@ -97,7 +111,7 @@ if ($Drive) {
     Set-Content -LiteralPath "$lab\mod.toml" -Encoding ASCII -Value @('manifest_version = 1','name = "Garden Lab"','version = "0.2.0"')
     Copy-Item -LiteralPath "$PSScriptRoot\lab.lua" -Destination "$lab\scripts\lab.lua"
     $envs['GSP_DRIVE']='1'
-    foreach ($mode in 'Mixed','Jff','Court','Travel','SwitchGarden','Farm') {
+    foreach ($mode in 'Mixed','Jff','Court','Travel','SwitchGarden','Farm','Menus') {
         if ((Get-Variable -Name $mode -ValueOnly).IsPresent) {$envs['GSP_'+$mode.ToUpperInvariant()]='1'}
     }
     $envs['GSP_ITEMS']=[string]$Items

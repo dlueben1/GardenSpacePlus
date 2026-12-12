@@ -19,8 +19,16 @@ local function leave()
   hide()
 end
 rex.hook(0x823D3398,leave)
-rex.hook(0x8261F2B8,leave)
+-- During Save and Quit the old garden still ticks underneath the loading
+-- screen (1 -> 11 -> 2 -> 3). Do not republish that garden's snapshot.
+local leaving=false
+rex.hook(0x8261F2B8,function(c)
+  local mode=c.r4 & 0xffffffff
+  leaving=mode==1 or mode==11 or mode==2 or mode==3
+  leave()
+end)
 rex.hook(0x8227E6B0,function()
+  leaving=false
   leave()
   pending,last,slot,status=nil,nil,nil,"No save yet"
 end)
@@ -56,6 +64,7 @@ local labels={{"Animals",0},{"Helpers",2},{"Plants",5},{"Trees",6},{"Eggs",12},{
               {"Fruit",17},{"Homes",18},{"Contracts",9," / 5"},{"Crates",10," / 4"}}
 local stamp=0
 rex.hook_after(0x823D6390,function()
+  if leaving then return end
   local t=rex.now()
   if t-stamp<0.15 then return end
   stamp=t

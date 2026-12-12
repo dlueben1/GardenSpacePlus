@@ -2,7 +2,7 @@
 
 Garden Space+ expands garden capacity in **Viva Piñata: Trouble in Paradise** on Windows ReTiP. The game still decides who can move in, breed, hatch, work and earn awards. The physical garden boundary stays the same.
 
-**0.2.0 is a development preview for disposable profiles.** A garden saved with Garden Space+ can outgrow the stock reader, even if the file looks small. **Keep the mod installed and enabled for expanded gardens.** Opening one with stock ReTiP or the original Unlimited Garden Space can crash the game or lose progress.
+**0.2.0 is a development preview for controlled testing on disposable profiles.** A garden saved with Garden Space+ can outgrow the stock reader, even if the file looks small. **Keep the mod installed and enabled for expanded gardens.** Opening one with stock ReTiP or the original Unlimited Garden Space can crash the game or lose progress.
 
 ## Before you play
 
@@ -58,13 +58,25 @@ Isolated native automation loaded a six-species addition to reach 115 charged an
 
 ### Breeding is still under test
 
-A Whirlm pair passed the native eligibility checks above the original animal limit. In a restored courtship, automated stick input collected the five required hearts. The game registered a win and sent both parents toward the house. They did not complete entry during the observation window. The same saved courtship stalled at that stage with and without offline VivaAP. The cause is unknown. An egg that was already present hatched separately and the game sent the new child a residency message.
+Two eligible Whirlms completed fresh courtships in stock ReTiP and Garden Space+ at seven charged animals, and in Garden Space+ and the original mod at 52. All four trials reached house entry and stork delivery. Above capacity, Garden Space+ produced a single resident child in one run and twins in another. Master Breeder was awarded before the maze in the larger population. The profile already held the regular breeding award. First-time romance awards and trait inheritance still need independent checks.
 
-**A minigame win does not guarantee delivery.** Stork delivery from the winning pair, a newly laid egg hatching, twins, inherited traits, awards and Master Breeder progression remain unverified.
+The lab sent the game's direct-to-animal command, steered the maze and acknowledged prompts. It used the existing house and parents. A previously stalled 116-animal courtship completed entry on replay. The earlier freeze remains unexplained. No house-entry logic was patched.
 
 ### Other test limits
 
-A separate 116-animal test added 30 seeds and 52 apples, then saved. The harness selects copied headers, places objects through native factories and requests saves directly. It also accelerates autosave timers. An automated Just for Fun to regular garden switch completed using direct front-end loading. An earlier attempt via a deferred front-end request crashed during teardown. Normal menu switching remains a release blocker. Full player-driven workflows, long sessions, all shop and helper actions, physical disk failure and visual layout across displays still require validation. Single-player only.
+A 116-animal test added 30 seeds and 52 apples, then saved. Some stress runs directly populate objects, request saves or accelerate timers. A prior lab call that requested a deferred front-end change during gameplay crashed. Save and Quit through the actual pause wheel completed and opened another garden in both automated and hands-on checks. A cold reload of the hands-on regular garden matched the saved tree. The old direct-call crash remains unexplained.
+
+The player session exercised buying, selling, helper dispatch and construction. The panel and Journal were checked at 720p and 900p. Manual seed placement, evolution, helper work and wages, near-full warnings, more display settings, long sessions and physical disk failure still need checks. Single-player only.
+
+## Controlled testing checklist
+
+Use disposable profiles with separate backups. Keep the original mod disabled.
+
+- Select a regular garden. Try Shift+F10, resize the window, open both Garden Space charts and check panel cleanup in menus.
+- Buy and plant a seed, sell an item and check the balance. Complete a building. Check helper work, wages and an evolution where unlocked.
+- Use Save, then Save and Quit. Switch to Just for Fun, return to the regular garden and restart. Check the original changes and counters.
+- Above normal capacity, direct an eligible pair to each other. Confirm both enter the house, the stork delivers a new egg and the child becomes a resident. Note awards already held.
+- Stop on a save warning. Record the build, garden type, last action, resolution and exact message. Keep saves and full logs private.
 
 ## Build from source
 

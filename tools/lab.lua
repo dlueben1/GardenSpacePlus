@@ -36,7 +36,7 @@ local function at(addr,fn)
   if rex.hookable(addr) then rex.hook(addr,fn) else log(string.format("missing=%08X",addr)) end
 end
 at(0x823D3398,function(c) log("frontend="..(c.r4 & 0xffffffff)) end)
-at(0x8261F2B8,function(c) log("border="..(c.r4 & 0xffffffff)) end)
+if not os.getenv("GSP_MENUS") then at(0x8261F2B8,function(c) log("border="..(c.r4 & 0xffffffff)) end) end
 at(0x824DA050,function(c) log("profile="..(c.r3 & 0xffffffff)) end)
 at(0x8227E588,function() log("load") end)
 
@@ -88,6 +88,8 @@ at(0x823D0FC8,function(c)
     end
   end
 end)
+local courting=os.getenv("GSP_COURT")
+local candidates={}
 local function populate(amount,tag,kind,offset)
   local scene=rex.call(0x824E1120)
   if scene==0 then log("no garden") return end
@@ -99,9 +101,11 @@ local function populate(amount,tag,kind,offset)
     if type(tag)=="table" then error("expected single tag") end
     local ok=rex.call(0x824DC2B8,tag,kind)
     if ok==0 then log("rejected reason="..m.u32(0x83a61610)) break end
-    m.set_f32(point,(i%side-side/2)*1.25+(offset or 0))
+    -- Keep pressure actors away from the existing house and courtship.
+    local spread=(courting or os.getenv('GSP_MENUS')) and kind==0
+    m.set_f32(point,spread and 60+(i%side)*19 or (i%side-side/2)*1.25+(offset or 0))
     m.set_f32(point+4,0.1)
-    m.set_f32(point+8,(i//side-side/2)*1.25)
+    m.set_f32(point+8,spread and 60+(i//side)*19 or (i//side-side/2)*1.25)
     local avatar=rex.call(0x82575C30,scene,point,point+16,0,tag,0,0,0)
     if avatar==0 then log("creation failed") break end
     made=made+1
@@ -151,18 +155,109 @@ local function journal()
   log(string.format("journal tags=%d excluded=%d raw=%.4f scale=%.5f predictedCells=%d weight=%.5f legacy=%.5f",n,excluded,total,scaled,used,m.f32(0x83a61618),m.f32(0x83a6161c)))
 end
 local playing=0
+-- Exercise the Journal and the actual single-player pause wheel.
+local menus=os.getenv("GSP_MENUS")
+local beginMenu
+if menus then
+  local phase,ticks="idle",0
+  local quitting=false
+  local function change(next)
+    log("ui action="..next)
+    phase,ticks=next,0
+  end
+  local function openChart(option)
+    if m.u32(0x82ba1618)~=0 or m.u32(0x83dbd4e8)==0 then return end
+    -- The guide command takes a selected row (+A0) and action ID in
+    -- +4C + row*20. No caller scene is waiting for a return notification.
+    local command=rex.call(0x82223D40,0xb0,0)
+    if command==0 then return end
+    m.set_u32(command+0xa0,0)
+    m.set_u32(command+0x4c,option+6)
+    change(option==1 and "categories" or "terrain")
+    rex.call(0x825B64A8,command,0xffffffff,0)
+    rex.call(0x82223DC0,command,0)
+  end
+  beginMenu=function() openChart(1) end
+  at(0x82617538,function(c)
+    if phase~="categories" and phase~="terrain" then return end
+    ticks=ticks+1
+    if ticks~=240 then return end
+    local ui=m.u32(0x83dbd4e8)
+    if ui==0 then return end
+    change(phase=="categories" and "between" or "start")
+    rex.call(0x825B63A8,m.u32(ui+100),1,0)
+  end)
+  at(0x82253200,function(c)
+    if (c.r3 & 0xffffffff)~=m.u32(0x82c4ac60)+4 then return end
+    if phase=="between" or phase=="start" or phase=="saved" then
+      ticks=ticks+1
+      if phase=="between" and ticks>=150 then openChart(0)
+      elseif phase=="saved" and ticks>=300 and m.u32(0x82c54c04)==0 and rex.call(0x82543F40)==0 then
+        quitting=true
+        change("start")
+      elseif phase=="start" and m.u32(0x82ba1618)==0 and ticks>=240 and ticks<1440
+          and ticks%240<4 and m.u32(0x83dbdc24)==0 then
+        if ticks%240==0 then log("pause requested tick="..ticks) end
+        m.set_u16((c.r4 & 0xffffffff)+4,0x10)
+      end
+    end
+  end)
+  at(0x8261F2B8,function(c)
+    if phase=="leaving" and not second then
+      second,jff,returning=true,not jff,true
+      title,menu,playing=0,0,0
+      change("loading")
+    end
+  end)
+  at(0x825CC6B8,function(c)
+    log(string.format("pause wheel=%08X page=%X",c.r3 & 0xffffffff,c.r4 & 0xffffffff))
+  end)
+  at(0x8263AEF8,function(c)
+    local ui=c.r3 & 0xffffffff
+    if m.u32(ui+0x2c8)~=5 or returning then return end
+    local page=m.u32(ui+0x33c)
+    if phase=="start" and page==9 then change("press") end
+    if phase=="press" and page==9 then
+      ticks=ticks+1
+      if ticks==70 then
+        change("confirm")
+        rex.call(0x825CBAF0,ui,quitting and 0x9a or 0x99)
+      end
+    elseif phase=="confirm" and page==(quitting and 11 or 10) then
+      ticks=ticks+1
+      if ticks==80 then
+        change(quitting and "leaving" or "saved")
+        rex.call(0x825CBAF0,ui,quitting and 0x9c or 0x9b)
+      end
+    end
+  end)
+  at(0x825B3CA0,function(c)
+    if not second then
+      second,jff,returning=true,not jff,true
+      title,menu,playing=0,0,0
+      change("return")
+    end
+  end)
+end
 local ready={}
 local seen={}
-local courting=os.getenv("GSP_COURT")
 local travel=os.getenv("GSP_TRAVEL")
 local paired=false
 if courting then
-  for _,address in ipairs({0x823EA6B8,0x824E2FF8,0x8261FF98,0x82620EE8,0x823EC280,0x823E8460,0x8240BF68,0x82617AA8}) do
+  for _,address in ipairs({0x823EA6B8,0x824E2FF8,0x8261FF98,0x82620EE8,0x823EC280,0x823E8460,0x82617AA8}) do
     at(address,function(c) log(string.format("stage=%08X a=%08X b=%08X",address,c.r3 & 0xffffffff,c.r4 & 0xffffffff)) end)
   end
   local phase,lastMode=0,-1
   local confirmed=false
-  local hatching
+  local stork,hatching
+  at(0x824372E0,function(c) log(string.format("approach end a=%08X b=%08X",c.r4 & 0xffffffff,c.r5 & 0xffffffff)) end)
+  at(0x8240BF68,function(c) stork=c.r3 & 0xffffffff end)
+  rex.hook_after(0x8240BF68,function()
+    local job=m.u32(stork+0x290)
+    if job~=0 then
+      log(string.format("stork egg=%08X parents=%08X/%08X",m.u32(job+0x1c),m.u32(job+0xc),m.u32(job+0x12)))
+    end
+  end)
   at(0x82588800,function(c)
     if hatching then log(string.format("hatch resident child=%08X value=%d",c.r3 & 0xffffffff,c.r4 & 0xffffffff)) end
   end)
@@ -190,12 +285,34 @@ if courting then
     local p=a+(m.u32(a+0x74)~=0 and 0x2c0 or 0x68)
     return m.f32(p),m.f32(p+8)
   end
-  local retries,walking=0,0
+  local walking=0
+  local prev={}
+  local function trace(ctrl,i)
+    local pair=m.u32(ctrl+0xa0)
+    if pair==0 then return end
+    local a=m.u32(pair+i*0x24)
+    if a==0 then return end
+    local s,b,mind=m.u32(a+0x968),m.u32(a+0x970),m.u32(a+0x96c)
+    if s==0 or b==0 or mind==0 then return end
+    local h=m.u32(s+0x14f0)
+    local goal=m.u32(mind+0xa8)
+    local detail=string.format("p%d=%08X uid=%08X step=%d sub=%X home=%08X ref=%08X reservation=%08X valid=%08X use=%d goal=%08X/%X body=%d/%d/%d",
+      i,a,m.u32(a+0x14),m.u32(ctrl+0xb4+4*i),m.u32(s+0x1328),m.u32(s+0x6bc),m.u32(s+0x14ec),h,h~=0 and m.u32(h+4) or 0,m.u32(s+0x14f8),goal,goal~=0 and m.u32(goal+8) or 0,m.u8(b+0x41b),m.u8(b+0x426),m.u8(b+0x444))
+    if goal~=0 and m.u32(goal+8)==0x14 and walking%90==1 then
+      log(string.format("path p%d t=%d delta=%.4f node=%08X wait=%08X contact=%d other=%08X retries=%d",
+        i,walking,m.f32(a+0x7c),m.u32(b+0x8c0),m.u32(goal+0x38),m.u32(mind+0x188),m.u32(mind+0x190),m.u32(b+0x570)))
+    end
+    if detail~=prev[i] or walking%300==1 then
+      log(string.format("entry t=%d %s alert=%d",walking,detail,m.u32(0x83dbdc24)))
+      prev[i]=detail
+    end
+  end
   at(0x823E9818,function(c)
     local ctrl=c.r3 & 0xffffffff
     local state=m.u32(ctrl+0xd0)
     if state==10 or state==16 or state==17 then
       walking=walking+1
+      if state==10 then trace(ctrl,0) trace(ctrl,1) end
       if walking%180==1 then
         local pair=m.u32(ctrl+0xa0)
         local house=m.u32(ctrl+0x100)
@@ -222,31 +339,14 @@ if courting then
         end
       end
     end
-    if state~=1 or not paired then return end
-    retries=retries+1
-    if retries~=8 and retries~=90 then return end
-    local pair=m.u32(ctrl+0xa0)
-    if pair==0 then return end
-    local a,b=m.u32(pair),m.u32(pair+0x24)
-    if a==0 or b==0 then return end
-    local point=rex.call(0x82223D40,16,0)
-    if point~=0 then
-      local mind=m.u32(a+0x96c)
-      rex.call(0x821EBC08,b,point)
-      rex.call(0x821BB248,mind)
-      rex.call(0x82550720,mind,point,0)
-      rex.call(0x821BB0D8,mind,0x23)
-      rex.call(0x82223DC0,point,0)
-      log("renewed initiating turn goal")
-    end
   end)
   -- Scoped guest A edges for tutorial speech and results. Never write
   -- input to the Windows desktop or change a score, timer or maze state.
   local pads,ackWait=0,0
   at(0x82253200,function(c)
-    if lastMode<0 or (c.r3 & 0xffffffff)~=m.u32(0x82c4ac60)+4 then return end
+    if confirmed or lastMode<0 or (c.r3 & 0xffffffff)~=m.u32(0x82c4ac60)+4 then return end
     pads=pads+1
-    if lastMode==1 or lastMode==7 or lastMode==8 or m.u32(0x83dbdc24)~=0 then
+    if lastMode==1 or lastMode==7 or m.u32(0x83dbdc24)~=0 then
       if pads%48<4 then m.set_u16((c.r4 & 0xffffffff)+4,0x1000) end
       if pads%120==1 then log("maze prompt pads="..pads.." alert="..m.u32(0x83dbdc24)) end
     end
@@ -439,7 +539,8 @@ if courting then
         log(string.format("actor=%08X tag=%d id=%08X ready=%d adult=%d participate=%d possible=%d body=%08X",a,tag,m.u32(a+0x14),m.u32(a+0xe30),rex.call(0x8258D1C0,a),rex.call(0x8255ADC0,a,0),rex.call(0x8255B0B8,a,0,0),body))
       end
     end
-    if m.u32(a+0xe30)==1 and playing%60==0 then
+    if playing<120 and tag==135 then candidates[a]=m.u32(a+0x14) end
+    if candidates[a]==m.u32(a+0x14) and m.u32(a+0xe30)==1 and playing%60==0 then
       local other=ready[tag]
       if other and other~=a then
         if not paired and playing>=300 and tag==135 then
@@ -449,20 +550,11 @@ if courting then
           local ok=rex.call(0x8255B0B8,a,other,0)
           log(string.format("pair tag=%d allowed=%d a=%08X b=%08X strategy=%08X owner=%08X",tag,ok,a,other,strategy,strategy~=0 and m.u32(strategy+0x68) or 0))
           if strategy~=0 and m.u32(strategy+0x68)==a and ok==1 then
-            paired=rex.call(0x824372E0,strategy,a,other)==1
-            log("courtship accepted="..tostring(paired))
-            if paired then
-              local point=rex.call(0x82223D40,16,0)
-              if point~=0 then
-                rex.call(0x821EBC08,other,point)
-                local mind=m.u32(a+0x96c)
-                rex.call(0x821BB248,mind)
-                rex.call(0x82550720,mind,point,0)
-                rex.call(0x821BB0D8,mind,0x23)
-                rex.call(0x82223DC0,point,0)
-                log("sent native turn and wait goals to initiating actor")
-              end
-            end
+            -- Same directed-to-avatar message as the local cursor. Leave
+            -- navigation, end-of-path actions and all mind goals to the game.
+            rex.call(0x82589738,a,other,0)
+            paired=true
+            log("directed to mate")
           end
         end
       else ready[tag]=a end
@@ -508,8 +600,9 @@ at(0x823D6390,function()
     log("breedCapacity="..rex.call(0x8255AF30,0).." animals="..m.u32(0x83A612E4))
     if rex.cvar.exists("gsp_show_counts") then rex.cvar.set("gsp_show_counts",true) end
   end
-  if playing==210 and not courting then log("request="..rex.call(0x825914D0,1,1,0,0)) end
-  if switching and not second and playing==540 and m.u32(0x82c54c04)==0 and rex.call(0x82543F40)==0 then
+  if menus and not second and playing==350 then beginMenu() end
+  if playing==210 and not courting and not menus then log("request="..rex.call(0x825914D0,1,1,0,0)) end
+  if switching and not menus and not second and playing==540 and m.u32(0x82c54c04)==0 and rex.call(0x82543F40)==0 then
     second,jff=true,not jff
     returning=true
     title,menu,playing=0,0,0
@@ -534,7 +627,7 @@ at(0x823D6390,function()
     rex.call(0x8261F2B8,border,12,0)
     rex.call(0x82223DC0,border,0)
   end
-  if not paired and not travel and (playing==700 or playing==1100) then
+  if not menus and not courting and not travel and (playing==700 or playing==1100) then
     lastFlags=nil
     log("accelerating timer")
     m.set_f32(0x83DBEDC8,0.02)
