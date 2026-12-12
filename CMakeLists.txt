@@ -14,7 +14,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(${PROJECT_NAME} PRIVATE /W4 /permissive- /utf-8 /EHsc)
 target_link_libraries(${PROJECT_NAME} PRIVATE bcrypt Shell32 Ole32 WindowsApp User32)
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${PROJECT_NAME}/plugins)
-install(FILES README.md mod/mod.toml mod/manifest.json DESTINATION ${PROJECT_NAME})
+install(FILES README.md icon.png mod/mod.toml mod/manifest.json DESTINATION ${PROJECT_NAME})
 
 install(FILES docs/technical.md docs/recovery.md docs/testing.md docs/garden-statistics.png
         DESTINATION ${PROJECT_NAME}/docs)

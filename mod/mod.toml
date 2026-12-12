@@ -1,4 +1,4 @@
 manifest_version = 1
 name = "Garden Space+"
-version = "0.2.0"
+version = "1.0.0"
 description = "Development build for expanded garden capacity and persistence diagnostics."

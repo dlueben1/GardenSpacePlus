@@ -1,16 +1,16 @@
 # Testing and known issues
 
-These results cover Garden Space+ 0.2.0 on the [supported Windows build](technical.md#supported-build). We used disposable profiles and kept the normal garden resource budget in place. The counts below describe individual runs. They don't establish a maximum or guarantee the same performance on another PC.
+These results cover Garden Space+ 1.0.0 on the [supported Windows build](technical.md#supported-build). We used disposable profiles and kept the normal garden resource budget in place. The counts below describe individual runs. They don't establish a maximum or guarantee the same performance on another PC.
 
 ## Large gardens and saves
 
-| Test | Result |
-| --- | --- |
-| Mixed garden | Added 18 animals of each of six species to reach 115. A full restart and a separate in-memory reload both restored 115. |
-| Animals and loose items | Added 30 seeds and 52 apples to a garden with 116 animals. The resulting 13,384,704-byte save contained 554,805 nodes. This used direct placement and skipped shop payment. |
-| Paving stress test | Restored 51 animals and 1,328 paving pieces from a 26,291,712-byte garden. The recovered file passed checks on all 786,557 nodes, the root and the payload. |
-| Existing saves | Loaded standard ReTiP saves and a copy of a 52-animal save made with the original mod. A cutscene blocked the save request in that import test. Loading succeeded, but a subsequent write of that particular garden remains unverified. |
-| Interrupted write | Stopped a disposable session after it submitted a garden write. The file changed. A clean profile restored the backup and completed a new 26,215,424-byte write. An interruption can still damage a live save. |
+| Test                    | Result                                                                                                                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mixed garden            | Added 18 animals of each of six species to reach 115. A full restart and a separate in-memory reload both restored 115.                                                                                                                 |
+| Animals and loose items | Added 30 seeds and 52 apples to a garden with 116 animals. The resulting 13,384,704-byte save contained 554,805 nodes. This used direct placement and skipped shop payment.                                                             |
+| Paving stress test      | Restored 51 animals and 1,328 paving pieces from a 26,291,712-byte garden. The recovered file passed checks on all 786,557 nodes, the root and the payload.                                                                             |
+| Existing saves          | Loaded standard ReTiP saves and a copy of a 52-animal save made with the original mod. A cutscene blocked the save request in that import test. Loading succeeded, but a subsequent write of that particular garden remains unverified. |
+| Interrupted write       | Stopped a disposable session after it submitted a garden write. The file changed. A clean profile restored the backup and completed a new 26,215,424-byte write. An interruption can still damage a live save.                          |
 
 Some stress tests used automation to select a copied save, create objects directly, request saves or shorten the autosave timer. Those runs test capacity and persistence. The hands-on checks below cover player interactions.
 
@@ -18,12 +18,12 @@ Some stress tests used automation to select a copied save, create objects direct
 
 Each fresh comparison used the same eligible Whirlm pair and completed house. In the larger gardens, the extra animals were placed away from the entrance. The driver sent the game's command to direct one animal toward the other, steered the romance maze and acknowledged prompts. The game handled movement, house entry, scoring, delivery and hatching.
 
-| Setup | Animals at the start of the test | Result |
-| --- | ---: | --- |
-| Unmodified ReTiP | 7 | Both parents entered and the stork delivered an egg. |
-| Garden Space+ | 7 | Both parents entered and the stork delivered an egg. |
-| Garden Space+ | 52 | One run produced a resident child. A repeat produced resident twins. |
-| Original Unlimited Garden Space | 52 | The new egg hatched and the child became a resident. |
+| Setup                           | Animals at the start of the test | Result                                                               |
+| ------------------------------- | -------------------------------: | -------------------------------------------------------------------- |
+| Unmodified ReTiP                |                                7 | Both parents entered and the stork delivered an egg.                 |
+| Garden Space+                   |                                7 | Both parents entered and the stork delivered an egg.                 |
+| Garden Space+                   |                               52 | One run produced a resident child. A repeat produced resident twins. |
+| Original Unlimited Garden Space |                               52 | The new egg hatched and the child became a resident.                 |
 
 The smaller runs ended before hatching. In the larger tests we matched each new egg to its parents and followed the children separately from an egg already in the garden. The game awarded Master Breeder in the larger population before the maze. The profile already had the regular Whirlm breeding award. First-time romance awards and trait inheritance still need independent checks.
 

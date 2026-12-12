@@ -18,7 +18,7 @@ foreach ($previous in 'UnlimitedGardenSpace','UnlimitedGardenSpacePlus') {
 $name='GardenSpacePlus'
 $target=Join-Path $mods $name
 $files=@(
-    'README.md','mod.toml','manifest.json','plugins\GardenSpacePlus.dll','scripts\counters.lua'
+    'README.md','icon.png','mod.toml','manifest.json','plugins\GardenSpacePlus.dll','scripts\counters.lua'
     'docs\technical.md','docs\recovery.md','docs\testing.md','docs\garden-statistics.png'
 )
 foreach ($path in $target,"$target\plugins","$target\scripts","$target\docs") {
